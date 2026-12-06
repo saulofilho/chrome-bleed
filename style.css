@@ -1,0 +1,97 @@
+:root {
+  --bg: #000;
+  --fg: #fff;
+  --dim: #8a8a8a;
+  --gap: 21px;
+  --font: "Neue Haas Grotesk Display Pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 18px 24px;
+  font-size: 15px;
+}
+.nav nav { display: flex; gap: 22px; }
+.brand { font-weight: 700; }
+
+main {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+h1 {
+  font-size: 40px;
+  font-weight: 700;
+  margin: 56px 0 14px;
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  max-width: 560px;
+  margin: 0 0 44px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.loops { display: flex; flex-direction: column; gap: var(--gap); }
+
+.row { display: flex; gap: var(--gap); }
+.row > figure { flex: 1 1 0; min-width: 0; }
+
+figure { margin: 0; position: relative; }
+
+figure canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #000;
+}
+
+figcaption {
+  position: absolute;
+  left: 0;
+  bottom: -20px;
+  font-size: 12px;
+  color: var(--dim);
+  opacity: 0;
+  transition: opacity .2s;
+}
+figure:hover figcaption { opacity: 1; }
+
+.about {
+  max-width: 560px;
+  margin: 96px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.about h2 { font-size: 15px; font-weight: 700; margin: 0 0 8px; }
+.about p { color: #cfcfcf; margin: 0; }
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 96px 24px 24px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+@media (max-width: 640px) {
+  .row { flex-direction: column; }
+  h1 { font-size: 32px; margin-top: 32px; }
+}
