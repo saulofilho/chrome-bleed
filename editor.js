@@ -209,8 +209,15 @@
   async function copyConfig() {
     const lines = window.PIECES.map(p => '  ' + JSON.stringify(p).replace(/"(\w+)":/g, '$1: ').replace(/,(?=\w+: )/g, ', ') + ',');
     const text = `window.PIECES = [\n${lines.join('\n')}\n];\n`;
-    try { await navigator.clipboard.writeText(text); status('Config copied — paste it into pieces.js'); }
-    catch (_) { console.log(text); status('Clipboard blocked — config printed to the console'); }
+    try { await navigator.clipboard.writeText(text); status('Config copied — paste it over window.PIECES in pieces.js'); }
+    catch (_) {
+      // Clipboard refused (permissions, http): show the text, selected, to copy by hand.
+      panel.querySelector('textarea.config')?.remove();
+      const box = h('textarea', { className: 'config', readOnly: true, rows: 8, value: text, 'aria-label': 'Config' });
+      panel.querySelector('.actions').after(box);
+      box.focus(); box.select();
+      status('Clipboard blocked — the config is selected below, copy it by hand');
+    }
   }
 
   const status = msg => { const s = $('#gif-status'); if (s) s.textContent = msg; };
