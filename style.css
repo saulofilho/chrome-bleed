@@ -95,3 +95,38 @@ footer {
   .row { flex-direction: column; }
   h1 { font-size: 32px; margin-top: 32px; }
 }
+
+/* ---- editor ---- */
+#edit-toggle { font: inherit; color: inherit; background: none; border: 1px solid #fff; padding: 2px 10px; cursor: pointer; }
+#edit-toggle[aria-pressed="true"] { background: #fff; color: #000; }
+body.editing main, body.editing footer { margin-right: 320px; }
+body.editing figure { cursor: pointer; }
+body.editing figure:hover { outline: 1px solid #555; outline-offset: 4px; }
+figure.selected, body.editing figure.selected:hover { outline: 1px solid #fff; outline-offset: 4px; }
+
+.panel { position: fixed; top: 0; right: 0; width: 300px; height: 100vh; overflow-y: auto; background: #000;
+  border-left: 1px solid #222; padding: 16px; font-size: 12px; z-index: 10; }
+.panel header { display: flex; gap: 8px; align-items: center; }
+.panel .title { flex: 1; font: 700 18px var(--font); color: #fff; background: none; border: 0; border-bottom: 1px solid #333; padding: 4px 0; }
+.panel .x { font-size: 20px; background: none; border: 0; color: #fff; cursor: pointer; }
+.panel section { border-top: 1px solid #1c1c1c; padding: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.panel .tip { color: var(--dim); margin: 6px 0 10px; }
+.panel .field { display: grid; grid-template-columns: 56px 1fr 44px; align-items: center; gap: 8px; }
+.panel .field .name { color: var(--dim); }
+.panel .field output { text-align: right; font-variant-numeric: tabular-nums; }
+.panel .field.check output { text-align: left; grid-column: 3 / 4; color: var(--dim); white-space: nowrap; }
+.panel select, .panel input[type=number] { font: inherit; color: #fff; background: #111; border: 1px solid #333; padding: 3px; grid-column: 2 / 4; }
+.panel .export .field select { grid-column: auto; }
+.panel input[type=range] { width: 100%; accent-color: #fff; }
+.panel button { font: inherit; color: #000; background: #fff; border: 0; padding: 7px 10px; cursor: pointer; }
+.panel button:disabled { opacity: .4; cursor: wait; }
+.panel button.small { background: none; color: #fff; border: 1px solid #333; padding: 4px 8px; align-self: flex-start; }
+.panel .actions { flex-direction: row; flex-wrap: wrap; }
+.panel .ramp { height: 14px; }
+.panel .swatches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; }
+.panel input[type=color] { width: 100%; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
+
+@media (max-width: 900px) {
+  body.editing main, body.editing footer { margin-right: 0; }
+  .panel { top: auto; bottom: 0; width: 100%; height: 50vh; border-left: 0; border-top: 1px solid #222; }
+}

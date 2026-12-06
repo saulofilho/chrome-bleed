@@ -190,42 +190,53 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
     return s;
   }
 
-  function makePiece(cfg, fig) {
-    const canvas = document.createElement('canvas');
-    canvas.style.aspectRatio = `${cfg.aspect[0]} / ${cfg.aspect[1]}`;
-    fig.prepend(canvas);
+  // A renderer owns one WebGL2 context and compiles each motif once, on
+  // first use, so switching motifs live is instant afterwards.
+  function createRenderer(canvas) {
     const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
-    if (!gl) { fig.classList.add('nogl'); return null; }
-
-    const prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, HEAD + MOTIFS[cfg.motif] + MAIN));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-    gl.useProgram(prog);
-
+    if (!gl) return null;
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(prog, 'p');
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const vert = compile(gl, gl.VERTEX_SHADER, VERT);
+    const programs = {};
 
-    const U = {};
-    for (const n of ['R', 'P', 'uDisp', 'uDens', 'uWarp', 'uSize', 'uSeed', 'uWhite']) U[n] = gl.getUniformLocation(prog, n);
-    U.uRamp = gl.getUniformLocation(prog, 'uRamp[0]');
+    function program(motif) {
+      if (programs[motif]) return programs[motif];
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vert);
+      gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, HEAD + MOTIFS[motif] + MAIN));
+      gl.bindAttribLocation(prog, 0, 'p');
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      const U = {};
+      for (const n of ['R', 'P', 'uDisp', 'uDens', 'uWarp', 'uSize', 'uSeed', 'uWhite']) U[n] = gl.getUniformLocation(prog, n);
+      U.uRamp = gl.getUniformLocation(prog, 'uRamp[0]');
+      return (programs[motif] = { prog, U });
+    }
 
-    const piece = { cfg, canvas, gl, U, visible: true };
+    function render(cfg, seconds) {
+      const w = canvas.width, h = canvas.height;
+      if (!w || !h) return;
+      const { prog, U } = program(cfg.motif);
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.viewport(0, 0, w, h);
+      gl.uniform2f(U.R, w, h);
+      gl.uniform1f(U.P, ((seconds / cfg.period) % 1 + 1) % 1);
+      gl.uniform1f(U.uDisp, cfg.disp);
+      gl.uniform1f(U.uDens, cfg.dens);
+      gl.uniform1f(U.uWarp, cfg.warp);
+      gl.uniform1f(U.uSize, cfg.size);
+      gl.uniform1f(U.uSeed, cfg.seed);
+      gl.uniform1f(U.uWhite, cfg.white ?? 0);
+      gl.uniform3fv(U.uRamp, rampFloats(stopsOf(cfg), cfg.flip));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    new ResizeObserver(() => {
-      canvas.width = Math.round(canvas.clientWidth * dpr);
-      canvas.height = Math.round(canvas.clientHeight * dpr);
-      gl.viewport(0, 0, canvas.width, canvas.height);
-    }).observe(canvas);
-
-    new IntersectionObserver(([e]) => { piece.visible = e.isIntersecting; }).observe(canvas);
-    return piece;
+    return { gl, canvas, render };
   }
 
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -238,50 +249,72 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
     }
     return rampCache.get(key);
   }
+  // A piece's own colours (edited stop by stop) win over its named palette.
+  const stopsOf = cfg => cfg.colors || window.PALETTES[cfg.palette] || window.PALETTES.bleed;
 
-  function draw(piece, seconds) {
-    const { cfg, gl, U, canvas } = piece;
-    if (!canvas.width) return;
-    gl.uniform2f(U.R, canvas.width, canvas.height);
-    gl.uniform1f(U.P, (seconds / cfg.period) % 1);
-    gl.uniform1f(U.uDisp, cfg.disp);
-    gl.uniform1f(U.uDens, cfg.dens);
-    gl.uniform1f(U.uWarp, cfg.warp);
-    gl.uniform1f(U.uSize, cfg.size);
-    gl.uniform1f(U.uSeed, cfg.seed);
-    gl.uniform1f(U.uWhite, cfg.white ?? 0);
-    gl.uniform3fv(U.uRamp, rampFloats(window.PALETTES[cfg.palette || 'bleed'], cfg.flip));
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  }
-
-  // Build the rows.
+  // ---- Page: one figure + canvas + renderer per piece, grouped in rows ----
   const host = document.getElementById('loops');
-  const rows = new Map();
-  const pieces = [];
-  for (const cfg of window.PIECES) {
-    if (!rows.has(cfg.row)) {
-      const row = document.createElement('div');
-      row.className = 'row';
-      rows.set(cfg.row, row);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const pieces = [];   // { cfg, fig, canvas, r, visible }
+
+  const resizer = new ResizeObserver(entries => {
+    for (const e of entries) {
+      const c = e.target;
+      c.width = Math.round(c.clientWidth * dpr);
+      c.height = Math.round(c.clientHeight * dpr);
     }
+  });
+  const watcher = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      const p = pieces.find(q => q.canvas === e.target);
+      if (p) p.visible = e.isIntersecting;
+    }
+  });
+
+  function makePiece(cfg) {
     const fig = document.createElement('figure');
     fig.id = cfg.id;
+    const canvas = document.createElement('canvas');
     const cap = document.createElement('figcaption');
-    cap.textContent = cfg.title;
-    fig.append(cap);
-    rows.get(cfg.row).append(fig);
-    const p = makePiece(cfg, fig);
-    if (p) pieces.push(p);
+    fig.append(canvas, cap);
+    const r = createRenderer(canvas);
+    if (!r) fig.classList.add('nogl');
+    const p = { cfg, fig, canvas, cap, r, visible: true };
+    resizer.observe(canvas);
+    watcher.observe(canvas);
+    return p;
   }
-  [...rows.keys()].sort((a, b) => a - b).forEach(k => host.append(rows.get(k)));
+
+  // (Re)build rows from PIECES. Figures are kept, only moved, so contexts
+  // and compiled programs survive edits to aspect or row.
+  function layout() {
+    const rows = new Map();
+    for (const cfg of window.PIECES) {
+      let p = pieces.find(q => q.cfg.id === cfg.id);
+      if (!p) { p = makePiece(cfg); pieces.push(p); }
+      p.cfg = cfg;
+      p.canvas.style.aspectRatio = `${cfg.aspect[0]} / ${cfg.aspect[1]}`;
+      p.cap.textContent = cfg.title;
+      if (!rows.has(cfg.row)) rows.set(cfg.row, []);
+      rows.get(cfg.row).push(p.fig);
+    }
+    host.replaceChildren(...[...rows.keys()].sort((a, b) => a - b).map(k => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.append(...rows.get(k));
+      return row;
+    }));
+  }
+  layout();
 
   const t0 = performance.now();
-  function frame(now) {
-    const s = (now - t0) / 1000;
-    for (const p of pieces) if (p.visible) draw(p, s);
+  const clock = () => (performance.now() - t0) / 1000;
+  function frame() {
+    const s = clock();
+    for (const p of pieces) if (p.visible && p.r) p.r.render(p.cfg, s);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  window.CHROME = { pieces, draw, MOTIFS };
+  window.CHROME = { pieces, layout, createRenderer, clock, stopsOf, MOTIFS };
 })();
